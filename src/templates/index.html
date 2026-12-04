@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>PulseTrack</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <h1>PulseTrack</h1>
+    <p>Website and API Health Monitoring System</p>
+
+    <form id="monitor-form">
+        <label for="url">Website URL:</label>
+
+        <select id="url" name="url">
+            <option value="https://example.com">
+                example.com
+            </option>
+            <option value="https://www.google.com">
+                google.com
+            </option>
+        </select>
+
+        <button type="submit">Run Check</button>
+    </form>
+
+    <h2>Health Report</h2>
+    <p>No monitoring data available.</p>
+</body>
+</html>
