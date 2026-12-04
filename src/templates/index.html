@@ -10,7 +10,7 @@
     <h1>PulseTrack</h1>
     <p>Website and API Health Monitoring System</p>
 
-    <form id="monitor-form">
+    <form id="monitor-form" method="POST" action="/">
         <label for="url">Website URL:</label>
 
         <select id="url" name="url">
@@ -26,6 +26,10 @@
     </form>
 
     <h2>Health Report</h2>
-    <p>No monitoring data available.</p>
+    {% if selected_url %}
+        <p>Selected website: {{ selected_url }}</p>
+    {% else %}
+        <p>No monitoring data available.</p>
+    {% endif %}
 </body>
 </html>
