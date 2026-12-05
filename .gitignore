@@ -9,3 +9,4 @@ __pycache__/
 .coverage
 .vscode/
 .idea/
+pulsetrack.db
