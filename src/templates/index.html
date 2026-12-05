@@ -50,30 +50,19 @@
                     <dd>{{ report.total_checks }}</dd>
                 </dl>
                 <h3>Response-time history</h3>
+                <p>Latest checks, oldest to newest. Gaps show checks with no response time.</p>
 
-                {% set timed_checks = report.recent_checks
-                    | rejectattr('response_time_ms', 'none')
-                    | list %}
+                <div style="max-width: 720px;">
+                    <canvas id="response-time-chart"
+                            role="img"
+                            aria-label="Response-time history in milliseconds">
+                        Response times are listed under Recent checks.
+                    </canvas>
+                </div>
 
-                {% if timed_checks %}
-                    {% set max_ms = timed_checks | map(attribute='response_time_ms') | max %}
-                    {% set chart_max = [max_ms, 1] | max %}
-
-                    <p>Oldest to newest. The longest bar is {{ max_ms }} ms.</p>
-
-                    <ol>
-                        {% for check in timed_checks | reverse %}
-                            <li>
-                                <meter min="0" max="{{ chart_max }}"
-                                    value="{{ check.response_time_ms }}"
-                                    aria-label="Response time for check {{ check.id }}"></meter>
-                                {{ check.response_time_ms }} ms
-                            </li>
-                        {% endfor %}
-                    </ol>
-                {% else %}
-                    <p>No response times are available yet.</p>
-                {% endif %}
+                <script id="response-time-data" type="application/json">
+                    {{ report.recent_checks | reverse | list | tojson }}
+                </script>
                 <h3>Recent checks</h3>
                 <ol id="recent-checks">
                     {% for check in report.recent_checks %}
@@ -98,5 +87,39 @@
             {% endif %}
         </section>
     </main>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+<script>
+    const canvas = document.getElementById("response-time-chart");
+    const chartData = document.getElementById("response-time-data");
+
+    if (canvas && chartData && window.Chart) {
+        const checks = JSON.parse(chartData.textContent);
+
+        new Chart(canvas, {
+            type: "line",
+            data: {
+                labels: checks.map(check => `#${check.id}`),
+                datasets: [{
+                    label: "Response time (ms)",
+                    data: checks.map(check => check.response_time_ms),
+                    borderColor: "#2563eb",
+                    backgroundColor: "#2563eb",
+                    pointRadius: 4,
+                    spanGaps: false
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: { title: { display: true, text: "Check ID" } },
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: "Milliseconds" }
+                    }
+                }
+            }
+        });
+    }
+</script>
 </body>
 </html>
