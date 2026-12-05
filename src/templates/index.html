@@ -49,7 +49,31 @@
                     <dt>Total checks</dt>
                     <dd>{{ report.total_checks }}</dd>
                 </dl>
+                <h3>Response-time history</h3>
 
+                {% set timed_checks = report.recent_checks
+                    | rejectattr('response_time_ms', 'none')
+                    | list %}
+
+                {% if timed_checks %}
+                    {% set max_ms = timed_checks | map(attribute='response_time_ms') | max %}
+                    {% set chart_max = [max_ms, 1] | max %}
+
+                    <p>Oldest to newest. The longest bar is {{ max_ms }} ms.</p>
+
+                    <ol>
+                        {% for check in timed_checks | reverse %}
+                            <li>
+                                <meter min="0" max="{{ chart_max }}"
+                                    value="{{ check.response_time_ms }}"
+                                    aria-label="Response time for check {{ check.id }}"></meter>
+                                {{ check.response_time_ms }} ms
+                            </li>
+                        {% endfor %}
+                    </ol>
+                {% else %}
+                    <p>No response times are available yet.</p>
+                {% endif %}
                 <h3>Recent checks</h3>
                 <ol id="recent-checks">
                     {% for check in report.recent_checks %}
