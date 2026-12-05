@@ -14,10 +14,18 @@ def get_report():
 
 @app.post("/api/check")
 def run_check():
-    url = "https://example.com" 
+    url = request.form.get("url")
+    if url not in {"https://example.com", "https://www.google.com"}:
+        return "Please select a supported website.", 400
+
     result = check_website(url)
     save_check(url, result)
-    return jsonify(result)
+
+    return render_template(
+        "index.html",
+        selected_url=url,
+        report=build_report(url),
+    )
 
 @app.route("/", methods = ["GET", "POST"])
 def index():
