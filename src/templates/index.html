@@ -2,34 +2,77 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PulseTrack</title>
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <h1>PulseTrack</h1>
-    <p>Website and API Health Monitoring System</p>
+    <main>
+        <h1>PulseTrack</h1>
+        <p>Website and API Health Monitoring System</p>
 
-    <form id="monitor-form" method="POST" action="/api/check">
-        <label for="url">Website URL:</label>
+        <form id="monitor-form" method="POST" action="/api/check">
+            <label for="url">Website URL:</label>
+            <select id="url" name="url">
+                <option value="https://example.com"
+                        {% if selected_url == 'https://example.com' %}selected{% endif %}>
+                    example.com
+                </option>
+                <option value="https://www.google.com"
+                        {% if selected_url == 'https://www.google.com' %}selected{% endif %}>
+                    google.com
+                </option>
+            </select>
+            <button type="submit">Run Check</button>
+        </form>
 
-        <select id="url" name="url">
-            <option value="https://example.com">
-                example.com
-            </option>
-            <option value="https://www.google.com">
-                google.com
-            </option>
-        </select>
+        <section aria-labelledby="health-report-heading">
+            <h2 id="health-report-heading">Health Report</h2>
 
-        <button type="submit">Run Check</button>
-    </form>
+            {% if report and report.total_checks %}
+                <p>Selected website: {{ report.url }}</p>
 
-    <h2>Health Report</h2>
-    {% if selected_url %}
-        <p>Selected website: {{ selected_url }}</p>
-    {% else %}
-        <p>No monitoring data available.</p>
-    {% endif %}
+                <dl>
+                    <dt>Availability</dt>
+                    <dd>{{ report.availability_percent }}%</dd>
+
+                    <dt>Average response time</dt>
+                    <dd>
+                        {% if report.average_response_time_ms is not none %}
+                            {{ report.average_response_time_ms }} ms
+                        {% else %}
+                            Unavailable
+                        {% endif %}
+                    </dd>
+
+                    <dt>Total checks</dt>
+                    <dd>{{ report.total_checks }}</dd>
+                </dl>
+
+                <h3>Recent checks</h3>
+                <ol id="recent-checks">
+                    {% for check in report.recent_checks %}
+                        <li>
+                            <time datetime="{{ check.checked_at }}">
+                                {{ check.checked_at }}
+                            </time>
+                            ·
+                            {% if check.error %}
+                                {{ check.error }}
+                            {% else %}
+                                HTTP {{ check.status_code }}
+                                {% if check.response_time_ms is not none %}
+                                    · {{ check.response_time_ms }} ms
+                                {% endif %}
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% else %}
+                <p>Run a check to see the health report.</p>
+            {% endif %}
+        </section>
+    </main>
 </body>
 </html>
