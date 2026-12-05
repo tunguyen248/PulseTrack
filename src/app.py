@@ -1,7 +1,11 @@
 from flask import Flask, render_template, jsonify, request
+from src.collector import check_website
 
 app = Flask(__name__)
 
+@app.post("/api/check")
+def run_check():
+    return jsonify(check_website("https://example.com"))
 
 @app.route("/", methods = ["GET", "POST"])
 def index():
