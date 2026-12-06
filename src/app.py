@@ -1,4 +1,10 @@
-from flask import Flask, render_template, jsonify, request
+import json
+import logging
+import os
+from threading import Lock
+from time import perf_counter
+
+from flask import Flask, render_template, jsonify, request, g
 from src.collector import check_website
 from src.database import init_db, save_check
 from src.analyzer import build_report
@@ -8,6 +14,54 @@ app = Flask(__name__)
 init_db()
 DEFAULT_TARGET = "https://example.com"
 APPROVED_TARGETS = (DEFAULT_TARGET, "https://www.google.com")
+
+app.logger.setLevel(logging.INFO)
+
+_metrics_lock = Lock()
+_request_count = 0
+_server_error_count = 0
+
+
+@app.before_request
+def start_request_timer():
+    g.request_started_at = perf_counter()
+
+
+@app.after_request
+def record_request(response):
+    global _request_count, _server_error_count
+
+    if request.endpoint == "get_metrics":
+        return response
+
+    is_server_error = response.status_code >= 500
+
+    with _metrics_lock:
+        _request_count += 1
+        _server_error_count += int(is_server_error)
+
+    route = request.url_rule.rule if request.url_rule else "unmatched"
+    log = {
+        "event": "request_completed",
+        "method": request.method,
+        "route": route,
+        "status_code": response.status_code,
+        "duration_ms": round((perf_counter() - g.request_started_at) * 1000, 2),
+    }
+
+    level = logging.ERROR if is_server_error else logging.INFO
+    app.logger.log(level, json.dumps(log))
+    return response
+
+
+@app.get("/metrics")
+def get_metrics():
+    with _metrics_lock:
+        return jsonify(
+            worker_pid=os.getpid(),
+            requests_total=_request_count,
+            server_errors_total=_server_error_count,
+        )
 
 
 def is_approved_target(url):
