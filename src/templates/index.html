@@ -26,6 +26,7 @@
             </select>
             <button type="submit">Run Check</button>
         </form>
+        <p id="check-message" role="status"></p>
 
         <section aria-labelledby="health-report-heading">
             <h2 id="health-report-heading">Health Report</h2>
@@ -88,38 +89,70 @@
         </section>
     </main>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
-<script>
-    const canvas = document.getElementById("response-time-chart");
-    const chartData = document.getElementById("response-time-data");
+    <script>
+        const canvas = document.getElementById("response-time-chart");
+        const chartData = document.getElementById("response-time-data");
 
-    if (canvas && chartData && window.Chart) {
-        const checks = JSON.parse(chartData.textContent);
+        if (canvas && chartData && window.Chart) {
+            const checks = JSON.parse(chartData.textContent);
 
-        new Chart(canvas, {
-            type: "line",
-            data: {
-                labels: checks.map(check => `#${check.id}`),
-                datasets: [{
-                    label: "Response time (ms)",
-                    data: checks.map(check => check.response_time_ms),
-                    borderColor: "#2563eb",
-                    backgroundColor: "#2563eb",
-                    pointRadius: 4,
-                    spanGaps: false
-                }]
-            },
-            options: {
-                responsive: true,
-                scales: {
-                    x: { title: { display: true, text: "Check ID" } },
-                    y: {
-                        beginAtZero: true,
-                        title: { display: true, text: "Milliseconds" }
+            new Chart(canvas, {
+                type: "line",
+                data: {
+                    labels: checks.map(check => `#${check.id}`),
+                    datasets: [{
+                        label: "Response time (ms)",
+                        data: checks.map(check => check.response_time_ms),
+                        borderColor: "#2563eb",
+                        backgroundColor: "#2563eb",
+                        pointRadius: 4,
+                        spanGaps: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        x: { title: { display: true, text: "Check ID" } },
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: "Milliseconds" }
+                        }
                     }
                 }
+            });
+        }
+    </script>
+    <script>
+        const monitorForm = document.querySelector("#monitor-form");
+        const checkMessage = document.querySelector("#check-message");
+        const checkButton = monitorForm.querySelector('button[type="submit"]');
+
+        monitorForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const url = new FormData(monitorForm).get("url");
+            checkButton.disabled = true;
+            checkMessage.textContent = "Running check…";
+
+            try {
+                const response = await fetch("/api/checks", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ url })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || "PulseTrack could not save the check.");
+                }
+
+                const query = new URLSearchParams({ url });
+                window.location.assign(`/?${query}`);
+            } catch (error) {
+                checkMessage.textContent = error.message;
+                checkButton.disabled = false;
             }
         });
-    }
-</script>
+    </script>
 </body>
 </html>
