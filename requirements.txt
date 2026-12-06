@@ -3,3 +3,4 @@ requests
 gunicorn==27.0.1
 pytest
 psycopg[binary]
+pika

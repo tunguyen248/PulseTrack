@@ -37,13 +37,29 @@ def init_db():
                 checked_at TEXT NOT NULL
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS processed_monitoring_events (
+                event_id TEXT PRIMARY KEY
+            )
+        """)
 
 
-def save_check(url, result):
+def save_check(url, result, *, event_id=None):
     placeholder = "%s" if DATABASE_URL else "?"
     placeholders = ", ".join([placeholder] * 5)
 
     with connect_db() as connection:
+        if event_id is not None:
+            inserted = connection.execute(
+                f"""
+                INSERT INTO processed_monitoring_events (event_id)
+                VALUES ({placeholder})
+                ON CONFLICT (event_id) DO NOTHING
+                """,
+                (event_id,),
+            )
+            if inserted.rowcount == 0:
+                return
         connection.execute(
             f"""
             INSERT INTO checks (

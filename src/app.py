@@ -9,6 +9,14 @@ from src.collector import check_website
 from src.database import init_db, save_check
 from src.analyzer import build_report
 
+from pika.exceptions import AMQPError
+
+from src.messaging import (
+    DEFAULT_TARGET,
+    is_approved_target,
+    publish_monitoring_request,
+)
+
 
 app = Flask(__name__)
 init_db()
@@ -21,6 +29,22 @@ _metrics_lock = Lock()
 _request_count = 0
 _server_error_count = 0
 
+
+@app.post("/api/check-jobs")
+def create_check_job():
+    payload = request.get_json(silent=True)
+    url = payload.get("url") if isinstance(payload, dict) else None
+
+    if not is_approved_target(url):
+        return jsonify(error="Send an approved website URL."), 400
+
+    try:
+        event_id = publish_monitoring_request(url)
+    except (AMQPError, OSError):
+        app.logger.exception("Could not publish monitoring request")
+        return jsonify(error="Monitoring queue is unavailable."), 503
+
+    return jsonify(event_id=event_id, status="queued"), 202
 
 @app.before_request
 def start_request_timer():
