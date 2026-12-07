@@ -1,158 +1,173 @@
+{% macro icon(name, class_name='') -%}
+<svg class="icon {{ class_name }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if name == 'pulse' %}<path d="M2 12h5l3-8 4 16 3-8h5"/>
+    {% elif name == 'grid' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    {% elif name == 'chart' %}<path d="M4 4v16h16M8 14l4-5 4 3 4-7"/>
+    {% elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+    {% elif name == 'globe' %}<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+    {% elif name == 'arrow' %}<path d="M5 12h14m-5-5 5 5-5 5"/>
+    {% elif name == 'external' %}<path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>
+    {% elif name == 'check' %}<path d="m6 12 4 4 8-8"/>
+    {% elif name == 'alert' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>
+    {% elif name == 'code' %}<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/>
+    {% endif %}
+</svg>
+{%- endmacro %}
+{% set has_checks = report and report.total_checks > 0 %}
+{% set latest = report.recent_checks[0] if has_checks else none %}
+{% set latest_ok = latest and not latest.error and latest.status_code is not none and 200 <= latest.status_code < 300 %}
+{% set domain = selected_url | replace('https://', '') | replace('http://', '') %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PulseTrack</title>
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
+    <meta name="theme-color" content="#122a25">
+    <meta name="description" content="A clear view of your website's availability, response times, and check history.">
+    <title>{{ domain }} · PulseTrack</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23122a25'/%3E%3Cpath d='M7 20h7l4-10 5 20 4-10h6' fill='none' stroke='%237ce5b5' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
 </head>
 <body>
-    <main>
-        <h1>PulseTrack</h1>
-        <p>Website and API Health Monitoring System</p>
-
-        <form id="monitor-form" method="POST" action="/api/check">
-            <label for="url">Website URL:</label>
-            <select id="url" name="url">
-                <option value="https://example.com"
-                        {% if selected_url == 'https://example.com' %}selected{% endif %}>
-                    example.com
-                </option>
-                <option value="https://www.google.com"
-                        {% if selected_url == 'https://www.google.com' %}selected{% endif %}>
-                    google.com
-                </option>
-            </select>
-            <button type="submit">Run Check</button>
-        </form>
-        <p id="check-message" role="status"></p>
-
-        <section aria-labelledby="health-report-heading">
-            <h2 id="health-report-heading">Health Report</h2>
-
-            {% if report and report.total_checks %}
-                <p>Selected website: {{ report.url }}</p>
-
-                <dl>
-                    <dt>Availability</dt>
-                    <dd>{{ report.availability_percent }}%</dd>
-
-                    <dt>Average response time</dt>
-                    <dd>
-                        {% if report.average_response_time_ms is not none %}
-                            {{ report.average_response_time_ms }} ms
-                        {% else %}
-                            Unavailable
-                        {% endif %}
-                    </dd>
-
-                    <dt>Total checks</dt>
-                    <dd>{{ report.total_checks }}</dd>
-                </dl>
-                <h3>Response-time history</h3>
-                <p>Latest checks, oldest to newest. Gaps show checks with no response time.</p>
-
-                <div style="max-width: 720px;">
-                    <canvas id="response-time-chart"
-                            role="img"
-                            aria-label="Response-time history in milliseconds">
-                        Response times are listed under Recent checks.
-                    </canvas>
+    <a class="skip-link" href="#main-content">Skip to dashboard</a>
+    <aside class="sidebar" aria-label="Workspace navigation">
+        <a class="brand" href="{{ url_for('index', url=selected_url) }}" aria-label="PulseTrack home">
+            <span class="brand-mark">{{ icon('pulse') }}</span>
+            <span>PulseTrack<span class="brand-dot">.</span></span>
+        </a>
+        <div class="sidebar-label">WORKSPACE</div>
+        <nav class="navigation" aria-label="Dashboard sections">
+            <a class="nav-link is-active" href="#overview" aria-current="page">{{ icon('grid') }}<span>Overview</span><span class="nav-indicator"></span></a>
+            <a class="nav-link" href="#performance">{{ icon('chart') }}<span>Performance</span></a>
+            <a class="nav-link" href="#activity">{{ icon('clock') }}<span>Check history</span></a>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="sidebar-note">
+                <span class="note-icon">{{ icon('pulse') }}</span>
+                <strong>Every check tells a story.</strong>
+                <p>Keep a closer eye on the places your users depend on.</p>
+            </div>
+            <a class="source-link" href="https://github.com/tunguyen248/PulseTrack" target="_blank" rel="noopener noreferrer">{{ icon('code') }}<span>View project</span>{{ icon('external') }}</a>
+            <div class="sidebar-footer">PULSETRACK <span>Website &amp; API monitoring</span></div>
+        </div>
+    </aside>
+    <div class="workspace">
+        <header class="topbar">
+            <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>Overview</strong></div>
+            <span class="mode-label">{{ icon('clock') }} On-demand monitoring</span>
+        </header>
+        <main id="main-content" class="dashboard">
+            <section id="overview" aria-labelledby="overview-heading">
+                <div class="page-heading">
+                    <div>
+                        <p class="eyebrow">A PULSE ON YOUR ENDPOINTS</p>
+                        <h1 id="overview-heading">Monitor overview<span>.</span></h1>
+                        <p class="page-description">Your availability, performance, and recent activity. All in one place.</p>
+                    </div>
+                    <a class="text-link report-link" href="{{ url_for('get_report', url=selected_url) }}" target="_blank" rel="noopener noreferrer">View JSON report {{ icon('external') }}</a>
                 </div>
-
-                <script id="response-time-data" type="application/json">
-                    {{ report.recent_checks | reverse | list | tojson }}
-                </script>
-                <h3>Recent checks</h3>
-                <ol id="recent-checks">
-                    {% for check in report.recent_checks %}
-                        <li>
-                            <time datetime="{{ check.checked_at }}">
-                                {{ check.checked_at }}
-                            </time>
-                            ·
-                            {% if check.error %}
-                                {{ check.error }}
-                            {% else %}
-                                HTTP {{ check.status_code }}
-                                {% if check.response_time_ms is not none %}
-                                    · {{ check.response_time_ms }} ms
-                                {% endif %}
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ol>
-            {% else %}
-                <p>Run a check to see the health report.</p>
-            {% endif %}
-        </section>
-    </main>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
-    <script>
-        const canvas = document.getElementById("response-time-chart");
-        const chartData = document.getElementById("response-time-data");
-
-        if (canvas && chartData && window.Chart) {
-            const checks = JSON.parse(chartData.textContent);
-
-            new Chart(canvas, {
-                type: "line",
-                data: {
-                    labels: checks.map(check => `#${check.id}`),
-                    datasets: [{
-                        label: "Response time (ms)",
-                        data: checks.map(check => check.response_time_ms),
-                        borderColor: "#2563eb",
-                        backgroundColor: "#2563eb",
-                        pointRadius: 4,
-                        spanGaps: false
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    scales: {
-                        x: { title: { display: true, text: "Check ID" } },
-                        y: {
-                            beginAtZero: true,
-                            title: { display: true, text: "Milliseconds" }
-                        }
-                    }
-                }
-            });
-        }
-    </script>
-    <script>
-        const monitorForm = document.querySelector("#monitor-form");
-        const checkMessage = document.querySelector("#check-message");
-        const checkButton = monitorForm.querySelector('button[type="submit"]');
-
-        monitorForm.addEventListener("submit", async (event) => {
-            event.preventDefault();
-
-            const url = new FormData(monitorForm).get("url");
-            checkButton.disabled = true;
-            checkMessage.textContent = "Running check…";
-
-            try {
-                const response = await fetch("/api/checks", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ url })
-                });
-
-                if (!response.ok) {
-                    const error = await response.json().catch(() => null);
-                    throw new Error(error?.error || "PulseTrack could not save the check.");
-                }
-
-                const query = new URLSearchParams({ url });
-                window.location.assign(`/?${query}`);
-            } catch (error) {
-                checkMessage.textContent = error.message;
-                checkButton.disabled = false;
-            }
-        });
-    </script>
+                <div class="monitor-panel">
+                    <div class="monitor-main">
+                        <div class="monitor-identity">
+                            <span class="website-icon">{{ icon('globe') }}</span>
+                            <div><span class="field-caption">SELECTED ENDPOINT</span><h2><a href="{{ selected_url }}" target="_blank" rel="noopener noreferrer">{{ domain }} {{ icon('external') }}</a></h2></div>
+                        </div>
+                        <form id="monitor-form" class="monitor-form" method="POST" action="{{ url_for('run_check') }}">
+                            <div class="select-field">
+                                <label for="url">Choose a website to view its report</label>
+                                <select id="url" name="url" aria-describedby="website-selection-help">
+                                    <option value="https://example.com" {% if selected_url == 'https://example.com' %}selected{% endif %}>example.com</option>
+                                    <option value="https://www.google.com" {% if selected_url == 'https://www.google.com' %}selected{% endif %}>google.com</option>
+                                </select>
+                                <span id="website-selection-help" class="sr-only">Changing the selection opens that website’s report.</span>
+                            </div>
+                            <button id="check-button" class="primary-button" type="submit">{{ icon('pulse', 'button-icon') }}<span data-button-label>Run check</span></button>
+                        </form>
+                    </div>
+                    <div class="monitor-meta">
+                        {% if latest %}
+                            <span class="status-badge {{ 'status-success' if latest_ok else 'status-failure' }}"><span class="status-dot"></span>{{ 'Last check successful' if latest_ok else 'Last check failed' }}</span>
+                            <span class="last-checked">Last checked <time id="last-checked" data-local-time datetime="{{ latest.checked_at }}">{{ latest.checked_at }}</time></span>
+                        {% else %}
+                            <span class="status-badge status-neutral"><span class="status-dot"></span>Awaiting first check</span>
+                            <span class="last-checked">Choose a website and run your first check.</span>
+                        {% endif %}
+                    </div>
+                    <p id="check-message" class="check-message" role="status" aria-live="polite" aria-atomic="true"></p>
+                </div>
+                <dl class="metric-grid">
+                    <div class="metric-card metric-featured">
+                        <dt><span>Availability</span>{{ icon('pulse') }}</dt>
+                        <dd>{{ '%g' | format(report.availability_percent) if has_checks else '—' }}{% if has_checks %}<span class="metric-unit">%</span>{% endif %}</dd>
+                        <dd class="metric-description">{{ report.successful_checks if has_checks else '0' }} successful of {{ report.total_checks if has_checks else '0' }} checks</dd>
+                        <dd class="availability-track" aria-hidden="true"><span style="width: {{ report.availability_percent if has_checks else 0 }}%"></span></dd>
+                    </div>
+                    <div class="metric-card">
+                        <dt><span>Avg. response time</span>{{ icon('clock') }}</dt>
+                        <dd>{{ '%g' | format(report.average_response_time_ms) if has_checks and report.average_response_time_ms is not none else '—' }}{% if has_checks and report.average_response_time_ms is not none %}<span class="metric-unit">ms</span>{% endif %}</dd>
+                        <dd class="metric-description">Across recorded responses</dd>
+                    </div>
+                    <div class="metric-card">
+                        <dt><span>Total checks</span>{{ icon('chart') }}</dt>
+                        <dd>{{ '{:,}'.format(report.total_checks) if has_checks else '0' }}</dd>
+                        <dd class="metric-description">All time for this endpoint</dd>
+                    </div>
+                    <div class="metric-card">
+                        <dt><span>Failed checks</span>{{ icon('alert') }}</dt>
+                        <dd class="{{ 'value-warning' if has_checks and report.failed_checks else '' }}">{{ '{:,}'.format(report.failed_checks) if has_checks else '0' }}</dd>
+                        <dd class="metric-description">{% if not has_checks %}No checks recorded yet{% elif report.failed_checks == 0 %}<span class="mini-dot"></span>No failures recorded{% else %}Errors and non-2xx responses{% endif %}</dd>
+                    </div>
+                </dl>
+            </section>
+            <section id="performance" class="panel performance-panel" aria-labelledby="performance-heading">
+                <div class="panel-heading">
+                    <div><div class="section-title"><span class="section-icon">{{ icon('chart') }}</span><h2 id="performance-heading">Response time</h2></div><p>Every response, a little more perspective.</p></div>
+                    <span class="subtle-tag">Latest {{ report.recent_checks | length if has_checks else '0' }} checks</span>
+                </div>
+                {% if has_checks %}
+                    <div class="chart-legend"><span></span>Response time <span class="chart-legend-unit">in milliseconds</span></div>
+                    <div class="chart-container">
+                        <canvas id="response-time-chart" role="img" aria-label="Response times for the latest checks, oldest to newest. Exact values are in the recent checks table.">See the recent checks table below for response times.</canvas>
+                        <div id="chart-unavailable" class="chart-placeholder" hidden><span class="empty-icon">{{ icon('chart') }}</span><h3>Chart unavailable</h3><p>You can still find every result in the table below.</p></div>
+                    </div>
+                    <script id="response-time-data" type="application/json">{{ report.recent_checks | reverse | list | tojson }}</script>
+                    <div class="panel-footnote">{{ icon('clock') }}Oldest to newest. Gaps indicate checks without a response time.</div>
+                {% else %}
+                    <div class="empty-state"><span class="empty-icon">{{ icon('chart') }}</span><h3>A fresh start for your monitoring</h3><p>Run your first check to start building a picture of this website’s performance.</p><a class="text-link" href="#monitor-form">Start with a check {{ icon('arrow') }}</a></div>
+                {% endif %}
+            </section>
+            <section id="activity" class="panel activity-panel" aria-labelledby="activity-heading">
+                <div class="panel-heading">
+                    <div><div class="section-title"><span class="section-icon">{{ icon('clock') }}</span><h2 id="activity-heading">Recent checks</h2><span class="count-badge">{{ report.recent_checks | length if has_checks else '0' }}</span></div><p>A closer look at your latest results.</p></div>
+                    <span class="table-sort-label">Newest first {{ icon('clock') }}</span>
+                </div>
+                {% if has_checks %}
+                    <div class="table-scroll" role="region" aria-label="Recent check results" tabindex="0">
+                        <table>
+                            <caption class="sr-only">Latest checks for {{ domain }}, newest first</caption>
+                            <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Response time</th><th scope="col">Checked at <span class="timezone-label">· UTC</span></th></tr></thead>
+                            <tbody id="recent-checks">
+                            {% for check in report.recent_checks %}
+                                {% set success = not check.error and check.status_code is not none and 200 <= check.status_code < 300 %}
+                                <tr>
+                                    <td><span class="check-id">#{{ check.id }}</span></td>
+                                    <td><span class="result-badge {{ 'result-success' if success else 'result-failure' }}">{{ icon('check' if success else 'alert') }}{% if check.error %}Failed{% else %}HTTP {{ check.status_code }}{% endif %}</span>{% if check.error %}<span class="error-detail">{{ check.error }}</span>{% endif %}</td>
+                                    <td><span class="response-value">{{ check.response_time_ms if check.response_time_ms is not none else '—' }}</span>{% if check.response_time_ms is not none %}<span class="table-unit"> ms</span>{% endif %}</td>
+                                    <td><time data-local-time datetime="{{ check.checked_at }}">{{ check.checked_at }}</time></td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="table-footer"><span>Showing {{ report.recent_checks | length }} of {{ '{:,}'.format(report.total_checks) }} checks</span><span>{{ icon('globe') }} {{ domain }}</span></div>
+                {% else %}
+                    <div class="empty-history">{{ icon('clock') }}<p>No checks yet. Your results will appear here.</p></div>
+                {% endif %}
+            </section>
+            <footer class="dashboard-footer"><span><span class="footer-dot"></span>Measured, not guessed.</span><span>PulseTrack · Website &amp; API monitoring</span></footer>
+        </main>
+    </div>
 </body>
 </html>
