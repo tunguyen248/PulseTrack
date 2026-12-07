@@ -1,6 +1,6 @@
 # PulseTrack
 
-PulseTrack checks approved websites and reports their observed availability,
+PulseTrack checks public HTTP and HTTPS websites and reports their observed availability,
 average response time, and recent check history. The Flask dashboard uses
 Chart.js to display the latest response times for the selected website.
 
@@ -15,7 +15,9 @@ python -m pip install -r requirements.txt
 python -m flask --app src.app run --debug
 ```
 
-Open http://127.0.0.1:5000, choose a website, and click **Run Check**.
+Open http://127.0.0.1:5000, enter a domain or full URL, and click **Run check**.
+For example, `github.com` becomes `https://github.com`. Use **View report**
+to open that address's existing history without running another check.
 Local checks are stored in SQLite. The Heroku deployment uses PostgreSQL
 through `DATABASE_URL`.
 
@@ -24,7 +26,7 @@ through `DATABASE_URL`.
 ```mermaid
 flowchart TD
     Browser["Dashboard and Chart.js"] -->|"Run Check"| Web["Flask web app"]
-    Web -->|"Synchronous HTTP check"| Target["Approved websites"]
+    Web -->|"Synchronous HTTP check"| Target["Public HTTP/HTTPS websites"]
     Web -->|"Save checks and read reports"| DB["SQLite locally or PostgreSQL on Heroku"]
     Web -->|"Publish monitoring.requested"| Queue["AMQP broker"]
     Queue -->|"Deliver event"| Worker["Python worker"]
@@ -54,8 +56,19 @@ broker connection through `CLOUDAMQP_URL`.
 | `GET /metrics` | Return request and server-error counts for the serving worker. |
 
 POST requests take a JSON body such as `{"url":"https://example.com"}`.
-Approved targets are `https://example.com` and `https://www.google.com`.
-The API returns `400` for unsupported targets.
+Domains without a scheme default to HTTPS. URLs are normalized consistently
+for the dashboard, API, and background worker; paths and query strings identify
+separate monitored endpoints. Root URLs with or without a trailing slash share
+the existing history. Fragments are ignored.
+
+Only public destinations are supported. Invalid URLs, credentials in URLs,
+localhost, private networks, and reserved IP addresses are rejected. All DNS
+answers must be public, and outgoing connections use the validated IP while
+preserving the original Host header and TLS certificate verification. Up to
+three redirects are followed, with the destination checked on every hop.
+Queued checks are validated both before publishing and when the worker runs.
+The API returns `400` for invalid or blocked targets. DNS/network failures
+during a synchronous check are saved as failed checks.
 
 Observed availability is the percentage of saved checks that returned
 HTTP 2xx. Average response time uses checks with a recorded response time.
@@ -67,8 +80,9 @@ Application metrics reset when the serving worker restarts.
 python -m pytest -q
 ```
 
-The suite covers collector and analyzer behavior, database persistence,
-and REST endpoints. It uses mocked HTTP responses and temporary SQLite
+The suite covers collector and analyzer behavior, URL validation and public-address
+restrictions, database persistence, REST endpoints, and custom-URL messaging.
+It uses mocked HTTP responses and DNS answers with temporary SQLite
 databases. GitHub Actions runs pytest on pushes and pull requests.
 
 Heroku runs the Flask app with Gunicorn. Application logs include the

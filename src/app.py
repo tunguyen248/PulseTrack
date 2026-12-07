@@ -4,24 +4,19 @@ import os
 from threading import Lock
 from time import perf_counter
 
-from flask import Flask, render_template, jsonify, request, g
+from flask import Flask, render_template, jsonify, request, g, redirect, url_for
 from src.collector import check_website
 from src.database import init_db, save_check
 from src.analyzer import build_report
 
 from pika.exceptions import AMQPError
 
-from src.messaging import (
-    DEFAULT_TARGET,
-    is_approved_target,
-    publish_monitoring_request,
-)
+from src.messaging import publish_monitoring_request
+from src.targets import DEFAULT_TARGET, InvalidTarget, TargetResolutionError, normalize_target
 
 
 app = Flask(__name__)
 init_db()
-DEFAULT_TARGET = "https://example.com"
-APPROVED_TARGETS = (DEFAULT_TARGET, "https://www.google.com")
 
 app.logger.setLevel(logging.INFO)
 
@@ -33,13 +28,11 @@ _server_error_count = 0
 @app.post("/api/check-jobs")
 def create_check_job():
     payload = request.get_json(silent=True)
-    url = payload.get("url") if isinstance(payload, dict) else None
-
-    if not is_approved_target(url):
-        return jsonify(error="Send an approved website URL."), 400
-
     try:
+        url = normalize_target(payload.get("url") if isinstance(payload, dict) else None)
         event_id = publish_monitoring_request(url)
+    except (InvalidTarget, TargetResolutionError) as error:
+        return jsonify(error=str(error)), 400
     except (AMQPError, OSError):
         app.logger.exception("Could not publish monitoring request")
         return jsonify(error="Monitoring queue is unavailable."), 503
@@ -88,9 +81,6 @@ def get_metrics():
         )
 
 
-def is_approved_target(url):
-    return isinstance(url, str) and url in APPROVED_TARGETS
-
 def run_and_save_check(url):
     result = check_website(url)
     save_check(url, result)
@@ -98,19 +88,19 @@ def run_and_save_check(url):
 
 @app.get("/api/report")
 def get_report():
-    url = request.args.get("url", DEFAULT_TARGET)
-
-    if not is_approved_target(url):
-        return jsonify(error="Unsupported website URL."), 400
+    try:
+        url = normalize_target(request.args.get("url", DEFAULT_TARGET))
+    except InvalidTarget as error:
+        return jsonify(error=str(error)), 400
 
     return jsonify(build_report(url))
 
 @app.get("/api/checks")
 def list_checks():
-    url = request.args.get("url", DEFAULT_TARGET)
-
-    if not is_approved_target(url):
-        return jsonify(error="Unsupported website URL."), 400
+    try:
+        url = normalize_target(request.args.get("url", DEFAULT_TARGET))
+    except InvalidTarget as error:
+        return jsonify(error=str(error)), 400
 
     report = build_report(url)
     return jsonify(url=url, checks=report["recent_checks"])
@@ -118,35 +108,43 @@ def list_checks():
 @app.post("/api/checks")
 def create_check():
     payload = request.get_json(silent=True)
-    url = payload.get("url") if isinstance(payload, dict) else None
-
-    if not is_approved_target(url):
-        return jsonify(error="Send an approved website URL in the JSON body."), 400
-
-    result = run_and_save_check(url)
+    try:
+        url = normalize_target(payload.get("url") if isinstance(payload, dict) else None)
+        result = run_and_save_check(url)
+    except InvalidTarget as error:
+        return jsonify(error=str(error)), 400
     return jsonify(url=url, **result), 201
 
 @app.post("/api/check")
 def run_check():
-    url = request.form.get("url")
-    if url not in {"https://example.com", "https://www.google.com"}:
-        return "Please select a supported website.", 400
-
-    result = check_website(url)
-    save_check(url, result)
-
-    return render_template(
-        "index.html",
-        selected_url=url,
-        report=build_report(url),
-    )
+    submitted_url = request.form.get("url", "")
+    try:
+        url = normalize_target(submitted_url)
+        if request.form.get("action") == "report":
+            return redirect(url_for("index", url=url), code=303)
+        run_and_save_check(url)
+    except InvalidTarget as error:
+        try:
+            current_url = normalize_target(request.form.get("current_url", DEFAULT_TARGET))
+        except InvalidTarget:
+            current_url = DEFAULT_TARGET
+        return render_template(
+            "index.html", selected_url=current_url, report=build_report(current_url),
+            submitted_url=submitted_url, form_error=str(error),
+        ), 400
+    # POST/redirect/GET prevents refreshing the page from repeating a check.
+    return redirect(url_for("index", url=url), code=303)
 
 @app.get("/")
 def index():
-    url = request.args.get("url", DEFAULT_TARGET)
-
-    if not is_approved_target(url):
-        return "Unsupported website URL.", 400
+    submitted_url = request.args.get("url", DEFAULT_TARGET)
+    try:
+        url = normalize_target(submitted_url)
+    except InvalidTarget as error:
+        return render_template(
+            "index.html", selected_url=DEFAULT_TARGET, report=build_report(DEFAULT_TARGET),
+            submitted_url=submitted_url, form_error=str(error),
+        ), 400
 
     return render_template(
         "index.html",

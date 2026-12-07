@@ -16,7 +16,7 @@
 {% set has_checks = report and report.total_checks > 0 %}
 {% set latest = report.recent_checks[0] if has_checks else none %}
 {% set latest_ok = latest and not latest.error and latest.status_code is not none and 200 <= latest.status_code < 300 %}
-{% set domain = selected_url | replace('https://', '') | replace('http://', '') %}
+{% set domain = selected_url.split('://', 1)[-1].split('/', 1)[0].split('?', 1)[0] %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -72,18 +72,17 @@
                     <div class="monitor-main">
                         <div class="monitor-identity">
                             <span class="website-icon">{{ icon('globe') }}</span>
-                            <div><span class="field-caption">SELECTED ENDPOINT</span><h2><a href="{{ selected_url }}" target="_blank" rel="noopener noreferrer">{{ domain }} {{ icon('external') }}</a></h2></div>
+                            <div class="endpoint-details"><span class="field-caption">SELECTED ENDPOINT</span><h2><a href="{{ selected_url }}" title="{{ selected_url }}" target="_blank" rel="noopener noreferrer">{{ domain }} {{ icon('external') }}</a></h2><p class="endpoint-url" title="{{ selected_url }}">{{ selected_url }}</p></div>
                         </div>
                         <form id="monitor-form" class="monitor-form" method="POST" action="{{ url_for('run_check') }}">
-                            <div class="select-field">
-                                <label for="url">Choose a website to view its report</label>
-                                <select id="url" name="url" aria-describedby="website-selection-help">
-                                    <option value="https://example.com" {% if selected_url == 'https://example.com' %}selected{% endif %}>example.com</option>
-                                    <option value="https://www.google.com" {% if selected_url == 'https://www.google.com' %}selected{% endif %}>google.com</option>
-                                </select>
-                                <span id="website-selection-help" class="sr-only">Changing the selection opens that website’s report.</span>
+                            <input type="hidden" name="current_url" value="{{ selected_url }}">
+                            <div class="url-field">
+                                <label for="url">Website URL</label>
+                                <input id="url" name="url" type="text" value="{{ submitted_url if submitted_url is defined and submitted_url is not none else selected_url }}" placeholder="example.com or https://example.com" maxlength="2048" required inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="none" aria-describedby="website-url-help check-message"{% if form_error %} aria-invalid="true"{% endif %}>
                             </div>
-                            <button id="check-button" class="primary-button" type="submit">{{ icon('pulse', 'button-icon') }}<span data-button-label>Run check</span></button>
+                            <button id="check-button" class="primary-button" type="submit" name="action" value="check">{{ icon('pulse', 'button-icon') }}<span data-button-label>Run check</span></button>
+                            <button id="report-button" class="secondary-button" type="submit" name="action" value="report">View report</button>
+                            <p id="website-url-help" class="form-hint">Enter a public website. Run a new check or view its saved history.</p>
                         </form>
                     </div>
                     <div class="monitor-meta">
@@ -92,10 +91,10 @@
                             <span class="last-checked">Last checked <time id="last-checked" data-local-time datetime="{{ latest.checked_at }}">{{ latest.checked_at }}</time></span>
                         {% else %}
                             <span class="status-badge status-neutral"><span class="status-dot"></span>Awaiting first check</span>
-                            <span class="last-checked">Choose a website and run your first check.</span>
+                            <span class="last-checked">Enter a website and run your first check.</span>
                         {% endif %}
                     </div>
-                    <p id="check-message" class="check-message" role="status" aria-live="polite" aria-atomic="true"></p>
+                    <p id="check-message" class="check-message{% if form_error %} is-error{% endif %}" role="status" aria-live="polite" aria-atomic="true">{{ form_error | default('', true) }}</p>
                 </div>
                 <dl class="metric-grid">
                     <div class="metric-card metric-featured">
@@ -161,7 +160,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="table-footer"><span>Showing {{ report.recent_checks | length }} of {{ '{:,}'.format(report.total_checks) }} checks</span><span>{{ icon('globe') }} {{ domain }}</span></div>
+                    <div class="table-footer"><span>Showing {{ report.recent_checks | length }} of {{ '{:,}'.format(report.total_checks) }} checks</span><span title="{{ selected_url }}">{{ icon('globe') }} {{ domain }}</span></div>
                 {% else %}
                     <div class="empty-history">{{ icon('clock') }}<p>No checks yet. Your results will appear here.</p></div>
                 {% endif %}

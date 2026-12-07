@@ -4,7 +4,8 @@ from uuid import UUID
 
 from src.collector import check_website
 from src.database import init_db, save_check
-from src.messaging import QUEUE, connect_broker, is_approved_target
+from src.messaging import QUEUE, connect_broker
+from src.targets import InvalidTarget, normalize_target
 
 logger = logging.getLogger(__name__)
 
@@ -15,18 +16,22 @@ def handle_message(channel, method, properties, body):
         if not isinstance(event, dict):
             raise ValueError("Expected a JSON object")
 
-        url = event.get("url")
+        url = normalize_target(event.get("url"))
         event_id = str(UUID(str(event.get("event_id"))))
         if event.get("event") != "monitoring.requested":
             raise ValueError("Unexpected event type")
-        if not is_approved_target(url):
-            raise ValueError("Unsupported monitoring target")
     except (ValueError, UnicodeError):
         logger.warning("Rejected an invalid monitoring event")
         channel.basic_reject(delivery_tag=method.delivery_tag, requeue=False)
         return
 
-    result = check_website(url)
+    try:
+        # DNS may have changed since publishing. The collector validates and pins it again.
+        result = check_website(url)
+    except InvalidTarget:
+        logger.warning("Rejected a monitoring event for a non-public target")
+        channel.basic_reject(delivery_tag=method.delivery_tag, requeue=False)
+        return
     save_check(url, result, event_id=event_id)
     channel.basic_ack(delivery_tag=method.delivery_tag)
     logger.info("Processed monitoring event %s", event_id)

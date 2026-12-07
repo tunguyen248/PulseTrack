@@ -3,14 +3,9 @@ import os
 from uuid import uuid4
 
 import pika
+from src.targets import resolve_target
 
 QUEUE = "pulsetrack.monitoring"
-DEFAULT_TARGET = "https://example.com"
-APPROVED_TARGETS = (DEFAULT_TARGET, "https://www.google.com")
-
-
-def is_approved_target(url):
-    return isinstance(url, str) and url in APPROVED_TARGETS
 
 
 def connect_broker():
@@ -24,10 +19,11 @@ def connect_broker():
 
 
 def publish_monitoring_request(url):
+    target = resolve_target(url)
     event = {
         "event": "monitoring.requested",
         "event_id": str(uuid4()),
-        "url": url,
+        "url": target.url,
     }
 
     with connect_broker() as connection:

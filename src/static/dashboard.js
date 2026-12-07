@@ -32,6 +32,7 @@
     const form = document.querySelector("#monitor-form");
     const target = document.querySelector("#url");
     const button = document.querySelector("#check-button");
+    const reportButton = document.querySelector("#report-button");
     const message = document.querySelector("#check-message");
     const buttonLabel = button?.querySelector("[data-button-label]");
     let checking = false;
@@ -41,19 +42,21 @@
     };
 
     if (form && target && button && message && buttonLabel) {
-        target.addEventListener("change", () => {
-            if (!checking) openReport(target.value);
+        target.addEventListener("input", () => {
+            target.removeAttribute("aria-invalid");
         });
 
         form.addEventListener("submit", async (event) => {
+            if (event.submitter === reportButton && !checking) return;
             event.preventDefault();
             if (checking) return;
 
-            const url = target.value;
+            const url = target.value.trim();
             const controller = new AbortController();
             const timeout = window.setTimeout(() => controller.abort(), 15000);
             checking = true;
             button.disabled = true;
+            if (reportButton) reportButton.disabled = true;
             target.disabled = true;
             form.setAttribute("aria-busy", "true");
             button.classList.add("is-loading");
@@ -69,13 +72,15 @@
                     signal: controller.signal,
                 });
 
+                const result = await response.json().catch(() => null);
                 if (!response.ok) {
-                    const result = await response.json().catch(() => null);
+                    if (response.status === 400) target.setAttribute("aria-invalid", "true");
                     throw new Error(result?.error || "The check could not be saved. Please try again.");
                 }
+                if (!result?.url) throw new Error("The check finished, but its report could not be opened. Please try View report.");
 
                 message.textContent = "Check saved. Updating your report…";
-                openReport(url);
+                openReport(result.url);
             } catch (error) {
                 message.classList.add("is-error");
                 if (error.name === "AbortError") {
@@ -87,6 +92,7 @@
                 }
                 checking = false;
                 button.disabled = false;
+                if (reportButton) reportButton.disabled = false;
                 target.disabled = false;
                 form.setAttribute("aria-busy", "false");
                 button.classList.remove("is-loading");
